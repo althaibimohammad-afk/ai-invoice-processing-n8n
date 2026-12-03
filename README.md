@@ -7,10 +7,7 @@ A portfolio/demo project that automates invoice intake, data extraction, validat
 ## Workflows
 
 1. **INVOICE - MAIN PROCESSING** — Watches Gmail for unread messages with attachments, extracts PDF text, uses Gemini to structure invoice fields, validates the result, checks for duplicates, stores accepted invoices, and routes exceptions to the review queue.
-### 1. Main Invoice Processing
-![Main Invoice Processing](Screenshots-INVOICE-01-main-workflow-full.png)
-
-
+### 1. Main Invoice Processing.
 2. **INVOICE - HUMAN REVIEW** — Watches updates to the Review Queue, applies the reviewer decision to the invoice record where applicable, and sends a decision notification.
 3. **INVOICE - WEEKLY EXPENSE REPORT** — Aggregates processed invoices from the last seven days by JOD, USD, and EUR, saves the summaries, and emails a report.
 4. **INVOICE - ERROR HANDLER** — Captures workflow failures and writes the execution/error details to the Error Logs sheet.
@@ -72,16 +69,6 @@ Screenshots should be added to `screenshots/` as evidence. Do not include real c
 ## Public-repository safety
 ## Workflow Architecture
 
-
-
-### 2. Human Review
-![Human Review Workflow](Screenshots-17-review-workflow-full.png)
-
-### 3. Weekly Expense Report
-![Weekly Expense Report](Screenshots-12-weekly-workflow-full.png)
-
-### 4. Error Handler
-![Error Handler Workflow](Screenshots-22-error-handler-full.png)
 
 The workflow exports have had credential bindings, personal email addresses, spreadsheet IDs and cached spreadsheet URLs, workflow-instance metadata, and Gmail webhook IDs removed or replaced. Reconnect credentials and select your own spreadsheet after importing.
 
