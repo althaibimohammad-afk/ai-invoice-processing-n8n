@@ -1,0 +1,308 @@
+{
+  "name": "INVOICE - WEEKLY EXPENSE REPORT",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        -32
+      ],
+      "id": "73d6fe92-fb13-4548-9119-eb857683e56e",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "INVOICE_PROCESSING_DATABASE"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Invoices"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        -32
+      ],
+      "id": "7f74f562-a7ba-4633-a0ba-55d6aa117a19",
+      "name": "Sheets - Get Invoices",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = $input.all().map(item => item.json);\n\nconst endDate = new Date();\nconst startDate = new Date(endDate);\nstartDate.setDate(startDate.getDate() - 7);\n\nconst currencies = ['JOD', 'USD', 'EUR'];\n\nconst reports = {};\n\nfor (const currency of currencies) {\n  reports[currency] = {\n    period_start: startDate.toISOString().slice(0, 10),\n    period_end: endDate.toISOString().slice(0, 10),\n    currency,\n    invoice_count: 0,\n    total_subtotal: 0,\n    total_tax: 0,\n    total_amount: 0,\n  };\n}\n\nfor (const row of rows) {\n  if (row.status !== 'Processed') continue;\n\n  const invoiceDate = new Date(row.invoice_date);\n\n  if (isNaN(invoiceDate.getTime())) continue;\n  if (invoiceDate < startDate || invoiceDate > endDate) continue;\n\n  const currency = String(row.currency || '').toUpperCase();\n\n  if (!reports[currency]) continue;\n\n  const report = reports[currency];\n\n  report.invoice_count++;\n  report.total_subtotal += Number(row.subtotal || 0);\n  report.total_tax += Number(row.tax_amount || 0);\n  report.total_amount += Number(row.total_amount || 0);\n}\n\nreturn currencies.map(currency => ({\n  json: {\n    ...reports[currency],\n    total_subtotal: Number(reports[currency].total_subtotal.toFixed(2)),\n    total_tax: Number(reports[currency].total_tax.toFixed(2)),\n    total_amount: Number(reports[currency].total_amount.toFixed(2)),\n    generated_at: new Date().toISOString(),\n    report_id: `RPT-${currency}-${Date.now()}`,\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        -32
+      ],
+      "id": "61516d9a-c660-4cd0-bbd0-7197d7ae2f76",
+      "name": "Code — Aggregate Weekly Expenses",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "INVOICE_PROCESSING_DATABASE"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 816800787,
+          "mode": "list",
+          "cachedResultName": "Expense Reports"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "report_id": "={{ $json.report_id }}",
+            "period_start": "={{ $json.period_start }}",
+            "period_end": "={{ $json.period_end }}",
+            "currency": "={{ $json.currency }}",
+            "invoice_count": "={{ $json.invoice_count }}",
+            "total_subtotal": "={{ $json.total_subtotal }}",
+            "total_tax": "={{ $json.total_tax }}",
+            "total_amount": "={{ $json.total_amount }}",
+            "generated_at": "={{ $json.generated_at }}",
+            "email_sent_to": "YOUR_EMAIL@example.com"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "report_id",
+              "displayName": "report_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "period_start",
+              "displayName": "period_start",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "period_end",
+              "displayName": "period_end",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "invoice_count",
+              "displayName": "invoice_count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_subtotal",
+              "displayName": "total_subtotal",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_tax",
+              "displayName": "total_tax",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_amount",
+              "displayName": "total_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "generated_at",
+              "displayName": "generated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email_sent_to",
+              "displayName": "email_sent_to",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "report_status",
+              "displayName": "report_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        672,
+        64
+      ],
+      "id": "106c21ab-231a-4f99-a2f0-c4bcac26323d",
+      "name": "Sheets - Save Expense Reports",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const reports = $input.all().map(item => item.json);\n\nconst formatAmount = (value, currency) =>\n  `${Number(value).toFixed(2)} ${currency}`;\n\nconst lines = reports.map(report => `\nCurrency: ${report.currency}\nInvoice Count: ${report.invoice_count}\nSubtotal: ${formatAmount(report.total_subtotal, report.currency)}\nTax: ${formatAmount(report.total_tax, report.currency)}\nTotal Expenses: ${formatAmount(report.total_amount, report.currency)}\n`);\n\nconst first = reports[0];\n\nreturn [{\n  json: {\n    subject: `Weekly Expense Report | ${first.period_start} to ${first.period_end}`,\n    message: `\nWEEKLY EXPENSE REPORT\n\nPeriod: ${first.period_start} to ${first.period_end}\n\n${lines.join('\\n--------------------\\n')}\n\nGenerated automatically by n8n.\n    `.trim()\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        -128
+      ],
+      "id": "8a7eacb3-86e1-424a-9912-485b7c790e9b",
+      "name": "Code — Format Weekly Email"
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR_EMAIL@example.com",
+        "subject": "={{ $json.subject }}",
+        "emailType": "text",
+        "message": "={{ $json.message }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        -128
+      ],
+      "id": "e275b6fb-7271-41c7-a68d-4f4bed9acdf5",
+      "name": "Gmail - Send Weekly Report"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Sheets - Get Invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets - Get Invoices": {
+      "main": [
+        [
+          {
+            "node": "Code — Aggregate Weekly Expenses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Aggregate Weekly Expenses": {
+      "main": [
+        [
+          {
+            "node": "Sheets - Save Expense Reports",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Code — Format Weekly Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Format Weekly Email": {
+      "main": [
+        [
+          {
+            "node": "Gmail - Send Weekly Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "tags": []
+}

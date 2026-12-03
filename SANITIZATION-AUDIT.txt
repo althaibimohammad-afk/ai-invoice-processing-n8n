@@ -1,0 +1,4 @@
+Sanitization audit of public workflow exports
+Sensitive source spreadsheet ID/email, cached URL, credential objects, instanceId, and webhookId checked.
+Remaining matches: []
+Workflow JSON files intentionally inactive; reconnect credentials and set spreadsheet/recipient before use.

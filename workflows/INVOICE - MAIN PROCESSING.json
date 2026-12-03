@@ -1,0 +1,1006 @@
+{
+  "name": "INVOICE - MAIN PROCESSING",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "includeSpamTrash": false,
+          "q": "has:attachment",
+          "readStatus": "unread"
+        },
+        "options": {
+          "dataPropertyAttachmentsPrefixName": "attachment_",
+          "downloadAttachments": true
+        }
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -336,
+        -144
+      ],
+      "id": "2ebaf7f2-2f0d-412e-9b3a-8c7c14bbb253",
+      "name": "New Invoice",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "c2cf9748-4a8e-4f8c-be30-e1abc2e20fd2",
+              "leftValue": "={{ Object.keys($binary ?? {}).length > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -320,
+        48
+      ],
+      "id": "e2cdb567-8ed3-4d59-b96f-daf694755cd1",
+      "name": "IF - Has Attachment"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "attachment_0",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        -96,
+        32
+      ],
+      "id": "1e7023ef-cd32-43c1-9c54-9c9428051b69",
+      "name": "Extract - Invoice PDF"
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.text }}",
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"vendor_name\": {\n      \"type\": [\"string\", \"null\"]\n    },\n    \"vendor_tax_id\": {\n      \"type\": [\"string\", \"null\"]\n    },\n    \"invoice_number\": {\n      \"type\": [\"string\", \"null\"]\n    },\n    \"invoice_date\": {\n      \"type\": [\"string\", \"null\"]\n    },\n    \"due_date\": {\n      \"type\": [\"string\", \"null\"]\n    },\n    \"currency\": {\n      \"type\": [\"string\", \"null\"],\n      \"enum\": [\"JOD\", \"USD\", \"EUR\", null]\n    },\n    \"subtotal\": {\n      \"type\": [\"number\", \"null\"]\n    },\n    \"tax_amount\": {\n      \"type\": [\"number\", \"null\"]\n    },\n    \"total_amount\": {\n      \"type\": [\"number\", \"null\"]\n    }\n  },\n  \"required\": [\n    \"vendor_name\",\n    \"vendor_tax_id\",\n    \"invoice_number\",\n    \"invoice_date\",\n    \"due_date\",\n    \"currency\",\n    \"subtotal\",\n    \"tax_amount\",\n    \"total_amount\"\n  ]\n}",
+        "options": {
+          "systemPromptTemplate": "Extract invoice information accurately from the provided text.\n\nRules:\n- Never invent or assume missing values.\n- Return null for any field that is missing or unclear.\n- Preserve invoice numbers and tax IDs exactly as written.\n- Normalize currency to JOD, USD, or EUR only when clearly identifiable.\n- Return all monetary values as numbers without currency symbols.\n- Do not calculate or estimate missing amounts.\n- Dates must use YYYY-MM-DD when unambiguous; otherwise return null.\n- Distinguish subtotal, tax amount, and total amount carefully."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        96,
+        -16
+      ],
+      "id": "15b830e5-b0b7-44b2-a0dd-3d6be783c59a",
+      "name": "Information Extractor",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        96,
+        192
+      ],
+      "id": "8e25156b-0e3b-4a72-a4eb-04a87df47c61",
+      "name": "Google Gemini Chat Model"
+    },
+    {
+      "parameters": {
+        "jsCode": "const extracted = $json.output && typeof $json.output === 'object'\n  ? $json.output\n  : $json;\n\nconst invoice = {\n  vendor_name: extracted.vendor_name ?? null,\n  vendor_tax_id: extracted.vendor_tax_id ?? null,\n  invoice_number: extracted.invoice_number ?? null,\n  invoice_date: extracted.invoice_date ?? null,\n  due_date: extracted.due_date ?? null,\n  currency: extracted.currency\n    ? String(extracted.currency).trim().toUpperCase()\n    : null,\n  subtotal: extracted.subtotal ?? null,\n  tax_amount: extracted.tax_amount ?? null,\n  total_amount: extracted.total_amount ?? null,\n};\n\nconst issues = [];\n\nfor (const field of ['vendor_name', 'invoice_number', 'invoice_date', 'currency', 'subtotal', 'tax_amount', 'total_amount']) {\n  if (invoice[field] === null || String(invoice[field]).trim() === '') {\n    issues.push(`Missing ${field}`);\n  }\n}\n\nif (invoice.currency && !['JOD', 'USD', 'EUR'].includes(invoice.currency)) {\n  issues.push('Unsupported currency');\n}\n\nfor (const field of ['subtotal', 'tax_amount', 'total_amount']) {\n  if (invoice[field] !== null) {\n    const value = Number(invoice[field]);\n\n    if (!Number.isFinite(value) || value < 0) {\n      issues.push(`Invalid ${field}`);\n    } else {\n      invoice[field] = value;\n    }\n  }\n}\n\nreturn {\n  json: {\n    ...$json,\n    invoice,\n    validation_status: issues.length ? 'Needs Review' : 'Valid',\n    validation_issues: issues,\n  },\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        368,
+        -16
+      ],
+      "id": "7ea11a18-dda6-4b50-add7-08762747f03b",
+      "name": "Code — Validate Invoice Data"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "INVOICE_PROCESSING_DATABASE"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Invoices"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "invoice_number",
+              "lookupValue": "={{ $json.invoice.invoice_number }}"
+            },
+            {
+              "lookupColumn": "vendor_name",
+              "lookupValue": "={{ $json.invoice.vendor_name }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        528,
+        -384
+      ],
+      "id": "de694a1f-89a7-453a-9648-a561671d586e",
+      "name": "Sheets - Check Duplicate",
+      "alwaysOutputData": true,
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "7d2dc044-5c97-4ef3-9c8c-5e918eabd56a",
+              "leftValue": "={{ $json.invoice_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        752,
+        -384
+      ],
+      "id": "d2979f2f-d10d-4470-953e-a239b0e6102e",
+      "name": "IF - Is Duplicate"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "INVOICE_PROCESSING_DATABASE"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Invoices"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "invoice_id": "={{ 'INV-' + $now.toMillis() }}",
+            "vendor_tax_id": "={{ $('Code — Validate Invoice Data').item.json.invoice.vendor_tax_id }}",
+            "invoice_number": "={{ $('Code — Validate Invoice Data').item.json.invoice.invoice_number }}",
+            "invoice_date": "={{ $('Code — Validate Invoice Data').item.json.invoice.invoice_date }}",
+            "due_date": "={{ $('Code — Validate Invoice Data').item.json.invoice.due_date }}",
+            "currency": "={{ $('Code — Validate Invoice Data').item.json.invoice.currency }}",
+            "subtotal": "={{ $('Code — Validate Invoice Data').item.json.invoice.subtotal }}",
+            "tax_amount": "={{ $('Code — Validate Invoice Data').item.json.invoice.tax_amount }}",
+            "total_amount": "={{ $('Code — Validate Invoice Data').item.json.invoice.total_amount }}",
+            "status": "={{ $('Code — Validate Invoice Data').item.json.validation_status === 'Valid' ? 'Processed' : 'Needs Review' }}",
+            "duplicate_status": "Unique",
+            "extracted_at": "={{ $now.toISO() }}",
+            "vendor_name": "={{ $('Code — Validate Invoice Data').item.json.invoice.vendor_name }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vendor_name",
+              "displayName": "vendor_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vendor_tax_id",
+              "displayName": "vendor_tax_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "invoice_number",
+              "displayName": "invoice_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "invoice_date",
+              "displayName": "invoice_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "due_date",
+              "displayName": "due_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subtotal",
+              "displayName": "subtotal",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tax_amount",
+              "displayName": "tax_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total_amount",
+              "displayName": "total_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "duplicate_status",
+              "displayName": "duplicate_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source_email",
+              "displayName": "source_email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email_message_id",
+              "displayName": "email_message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "file_name",
+              "displayName": "file_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "file_url",
+              "displayName": "file_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "extracted_at",
+              "displayName": "extracted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        960,
+        -256
+      ],
+      "id": "6da05ab8-07b6-45a7-b13a-66a3512db87f",
+      "name": "Sheets - Save Invoice"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "d3f30de1-01fc-419b-b908-0914b8486374",
+              "leftValue": "={{ $json.validation_status }}",
+              "rightValue": "Valid",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        320,
+        -256
+      ],
+      "id": "afe2a23c-68a3-43e7-8c01-0b7525442b01",
+      "name": "IF - Invoice Valid"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "INVOICE_PROCESSING_DATABASE"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 171805204,
+          "mode": "list",
+          "cachedResultName": "Review Queue"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "review_id": "={{ 'REV-' + $now.toMillis() }}",
+            "invoice_id": "={{ 'INV-' + $now.toMillis() }}",
+            "vendor_name": "={{ $('Code — Validate Invoice Data').item.json.invoice.vendor_name }}",
+            "invoice_number": "={{ $('Code — Validate Invoice Data').item.json.invoice.invoice_number }}",
+            "issue_type": "Duplicate",
+            "issue_description": "Invoice number already exists for this vendor",
+            "review_status": "Pending",
+            "created_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "review_id",
+              "displayName": "review_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vendor_name",
+              "displayName": "vendor_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "invoice_number",
+              "displayName": "invoice_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "issue_type",
+              "displayName": "issue_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "issue_description",
+              "displayName": "issue_description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "review_status",
+              "displayName": "review_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        960,
+        -480
+      ],
+      "id": "022b95d4-48da-470c-883b-15592b981baf",
+      "name": "Sheets - Register Duplicate"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "INVOICE_PROCESSING_DATABASE"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 171805204,
+          "mode": "list",
+          "cachedResultName": "Review Queue"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "review_id": "={{ 'REV-' + $now.toMillis() }}",
+            "invoice_id": "={{ 'INV-' + $now.toMillis() }}",
+            "vendor_name": "={{ $json.invoice.vendor_name ?? '' }}",
+            "invoice_number": "={{ $json.invoice.invoice_number ?? '' }}",
+            "issue_type": "Validation Error",
+            "issue_description": "={{ $json.validation_issues.join('; ') }}",
+            "review_status": "Pending",
+            "created_at": "={{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "review_id",
+              "displayName": "review_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vendor_name",
+              "displayName": "vendor_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "invoice_number",
+              "displayName": "invoice_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "issue_type",
+              "displayName": "issue_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "issue_description",
+              "displayName": "issue_description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "review_status",
+              "displayName": "review_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        528,
+        -160
+      ],
+      "id": "c77871f2-91cd-4a79-a171-f7d7e93208fb",
+      "name": "Sheets - Register Invalid"
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR_EMAIL@example.com",
+        "subject": "=Invoice Requires Review",
+        "emailType": "text",
+        "message": "=An invoice requires manual review.  Vendor: {{ $('Code — Validate Invoice Data').item.json.invoice.vendor_name ?? 'Unknown' }} Invoice Number: {{ $('Code — Validate Invoice Data').item.json.invoice.invoice_number ?? 'Unknown' }}  Issues: {{ $('Code — Validate Invoice Data').item.json.validation_issues.join('\\n') }}  Please review the invoice in the INVOICE_PROCESSING_DATABASE spreadsheet.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        736,
+        -160
+      ],
+      "id": "f555632b-9d30-463f-83fb-c76f6b5c0a07",
+      "name": "Gmail - Notify Invalid Invoice"
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR_EMAIL@example.com",
+        "subject": "Duplicate Invoice Detected",
+        "emailType": "text",
+        "message": "=A duplicate invoice was detected.  Vendor: {{ $('Code — Validate Invoice Data').item.json.invoice.vendor_name ?? 'Unknown' }} Invoice Number: {{ $('Code — Validate Invoice Data').item.json.invoice.invoice_number ?? 'Unknown' }} Currency: {{ $('Code — Validate Invoice Data').item.json.invoice.currency ?? 'Unknown' }} Total Amount: {{ $('Code — Validate Invoice Data').item.json.invoice.total_amount ?? 'Unknown' }}  The invoice has been registered in the Review Queue. Please review it in INVOICE_PROCESSING_DATABASE.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1152,
+        -576
+      ],
+      "id": "36a388ae-2bfe-43b5-a358-1e9b4abb07f3",
+      "name": "Gmail - Notify Duplicate"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "INVOICE_PROCESSING_DATABASE"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 171805204,
+          "mode": "list",
+          "cachedResultName": "Review Queue"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "review_id": "={{ 'REV-' + $now.toMillis() }}",
+            "invoice_id": "={{ 'INV-' + $now.toMillis() }}",
+            "issue_type": "Missing Attachment",
+            "issue_description": "Email received without an attachment",
+            "created_at": "={{ $now.toISO() }}",
+            "review_status": "Pending"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "review_id",
+              "displayName": "review_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "invoice_id",
+              "displayName": "invoice_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vendor_name",
+              "displayName": "vendor_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "invoice_number",
+              "displayName": "invoice_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "issue_type",
+              "displayName": "issue_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "issue_description",
+              "displayName": "issue_description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "review_status",
+              "displayName": "review_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -368,
+        288
+      ],
+      "id": "2a584b7e-b9d4-4abe-8677-f164ff5c019e",
+      "name": "Sheets - Register No Attachment"
+    },
+    {
+      "parameters": {
+        "sendTo": "YOUR_EMAIL@example.com",
+        "subject": "Invoice Email Missing Attachment",
+        "emailType": "text",
+        "message": "An email was received without an attachment.  The email has been registered in the Review Queue.  Please check the email and verify whether the invoice file is missing.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -144,
+        288
+      ],
+      "id": "0d5b9c03-1572-4bb9-89b0-0f58088b7bcb",
+      "name": "Gmail - Notify Missing Attachment"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "New Invoice": {
+      "main": [
+        [
+          {
+            "node": "IF - Has Attachment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Has Attachment": {
+      "main": [
+        [
+          {
+            "node": "Extract - Invoice PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheets - Register No Attachment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract - Invoice PDF": {
+      "main": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Information Extractor": {
+      "main": [
+        [
+          {
+            "node": "Code — Validate Invoice Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code — Validate Invoice Data": {
+      "main": [
+        [
+          {
+            "node": "IF - Invoice Valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets - Check Duplicate": {
+      "main": [
+        [
+          {
+            "node": "IF - Is Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Is Duplicate": {
+      "main": [
+        [
+          {
+            "node": "Sheets - Register Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheets - Save Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Invoice Valid": {
+      "main": [
+        [
+          {
+            "node": "Sheets - Check Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheets - Register Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets - Register Invalid": {
+      "main": [
+        [
+          {
+            "node": "Gmail - Notify Invalid Invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets - Register Duplicate": {
+      "main": [
+        [
+          {
+            "node": "Gmail - Notify Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sheets - Register No Attachment": {
+      "main": [
+        [
+          {
+            "node": "Gmail - Notify Missing Attachment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "tags": []
+}

@@ -1,0 +1,8 @@
+*.env
+.env*
+credentials*
+secrets*
+
+# Keep private source invoices and exports out of the repository
+private-data/
+real-invoices/
