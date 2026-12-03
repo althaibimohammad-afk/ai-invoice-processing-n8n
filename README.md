@@ -66,6 +66,19 @@ The project was reported by its author as tested for:
 Screenshots should be added to `screenshots/` as evidence. Do not include real customer invoices, personal email content, API keys, OAuth tokens, or private spreadsheet data.
 
 ## Public-repository safety
+## Workflow Architecture
+
+### 1. Main Invoice Processing
+![Main Invoice Processing](Screenshots-01-main-workflow-full.png)
+
+### 2. Human Review
+![Human Review Workflow](Screenshots-17-review-workflow-full.png)
+
+### 3. Weekly Expense Report
+![Weekly Expense Report](Screenshots-12-weekly-workflow-full.png)
+
+### 4. Error Handler
+![Error Handler Workflow](Screenshots-22-error-handler-full.png)
 
 The workflow exports have had credential bindings, personal email addresses, spreadsheet IDs and cached spreadsheet URLs, workflow-instance metadata, and Gmail webhook IDs removed or replaced. Reconnect credentials and select your own spreadsheet after importing.
 
